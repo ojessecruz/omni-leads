@@ -42,6 +42,10 @@ Route::middleware(['auth:sanctum', 'throttle:120,1'])->group(function () {
         ->middleware('ability:leads:read')
         ->name('api.leads.index');
 
+    Route::post('leads', [LeadController::class, 'store'])
+        ->middleware('ability:leads:create')
+        ->name('api.leads.store');
+
     Route::get('leads/{lead}', [LeadController::class, 'show'])
         ->middleware('ability:leads:read')
         ->whereNumber('lead')

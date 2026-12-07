@@ -36,6 +36,7 @@
                 <p><span class="text-signal">GET</span> {{ url('api/conversations/{id}/messages') }}</p>
                 <p><span class="text-signal">POST</span> {{ url('api/conversations/{id}/messages') }} <span class="text-zinc-600">{"text": "…"}</span></p>
                 <p class="pt-2"><span class="text-signal">GET</span> {{ route('api.leads.index') }} <span class="text-zinc-600">?project_id=&amp;icp_id=&amp;status=qualified,contacted&amp;min_score=&amp;updated_since=</span></p>
+                <p><span class="text-signal">POST</span> {{ route('api.leads.store') }} <span class="text-zinc-600">{"icp_id": 1, "name": "…", "phone": "5511…", "email": "…", "external_id": "…", "whatsapp_text": "…"}</span></p>
                 <p><span class="text-signal">GET</span> {{ url('api/leads/{id}') }}</p>
                 <p><span class="text-signal">PATCH</span> {{ url('api/leads/{id}') }} <span class="text-zinc-600">{"status": "discarded"}</span></p>
                 <p><span class="text-signal">POST</span> {{ url('api/leads/{id}/whatsapp') }} <span class="text-zinc-600">{"text": "…"}</span></p>
