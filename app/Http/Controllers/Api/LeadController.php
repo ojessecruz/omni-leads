@@ -4,16 +4,24 @@ namespace App\Http\Controllers\Api;
 
 use App\Actions\Leads\ChangeLeadStatus;
 use App\Actions\WhatsApp\QueueFirstContact;
+use App\Domains\Leads\LeadUpserter;
+use App\Domains\LeadSources\Data\LeadDTO;
 use App\Domains\Outbound\WhatsAppTemplate;
+use App\Domains\WhatsApp\PhoneNumbers;
+use App\Enums\IntegrationProvider;
 use App\Enums\LeadStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\LeadResource;
+use App\Jobs\EnrichLeadJob;
+use App\Models\Icp;
 use App\Models\Lead;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
@@ -53,6 +61,58 @@ class LeadController extends Controller
         return LeadResource::collection($leads);
     }
 
+    /**
+     * Creates a lead the searches did not find (a signup, a form, a bot) in one of the user's ICPs.
+     * A lead of the same project with the same cnpj, domain, phone or email is merged instead
+     * (200, not 201). Enrichment and scoring run as for found leads. whatsapp_text also queues the
+     * first WhatsApp message, paced like POST leads/{id}/whatsapp; its outcome comes in "whatsapp".
+     */
+    public function store(Request $request, LeadUpserter $upserter, QueueFirstContact $queue): LeadResource
+    {
+        $user = $request->user();
+
+        $data = $request->validate([
+            'icp_id' => ['required', 'integer', Rule::exists('icps', 'id')->where(fn ($q) => $q->whereIn('project_id', $user->projects()->select('id')))],
+            'name' => ['nullable', 'string', 'max:255'],
+            'company_name' => ['nullable', 'string', 'max:255'],
+            'phone' => ['nullable', 'string', 'regex:/^\+?[\d\s().-]{8,32}$/', 'required_without_all:email,domain,cnpj', 'required_with:whatsapp_text'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'domain' => ['nullable', 'string', 'max:255'],
+            'cnpj' => ['nullable', 'string', 'max:18'],
+            'country' => ['nullable', 'string', 'size:2'],
+            'city' => ['nullable', 'string', 'max:255'],
+            'external_id' => ['nullable', 'string', 'max:191'],
+            'whatsapp_text' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $text = trim((string) ($data['whatsapp_text'] ?? ''));
+
+        // Checked before saving, so a bot that cannot send does not leave a lead behind.
+        if ($text !== '' && ! $user->hasIntegration(IntegrationProvider::Evolution)) {
+            throw ValidationException::withMessages(['whatsapp_text' => __('WhatsApp is not connected. Pair your phone in Settings > Integrations.')]);
+        }
+
+        $lead = $upserter->upsert(Icp::findOrFail($request->integer('icp_id')), new LeadDTO(
+            driver: 'api',
+            externalId: $data['external_id'] ?? (string) Str::uuid(),
+            name: $data['name'] ?? null,
+            companyName: $data['company_name'] ?? null,
+            domain: $data['domain'] ?? null,
+            email: $data['email'] ?? null,
+            phone: $data['phone'] ?? null,
+            country: $data['country'] ?? '',
+            city: $data['city'] ?? null,
+            cnpj: $data['cnpj'] ?? null,
+            rawPayload: Arr::except($data, 'whatsapp_text'),
+        ));
+
+        EnrichLeadJob::dispatch($lead->id);
+
+        $whatsapp = $text !== '' ? $this->firstContact($lead, $data['phone'], $text, $queue) : null;
+
+        return (new LeadResource($lead->refresh()->load(LeadResource::WITH)))->additional(['whatsapp' => $whatsapp]);
+    }
+
     public function show(Request $request, int $lead): LeadResource
     {
         return new LeadResource($this->find($request, $lead));
@@ -90,6 +150,21 @@ class LeadController extends Controller
         }
 
         return response()->json(['status' => 'scheduled', 'scheduled_for' => $at->toIso8601String()], 202);
+    }
+
+    /** @return array{status: 'scheduled', scheduled_for: string}|array{status: 'refused', error: string} */
+    private function firstContact(Lead $lead, string $phone, string $text, QueueFirstContact $queue): array
+    {
+        // A merge by email, domain or cnpj keeps the lead's own phone: never write to a number the bot did not ask for.
+        if (array_intersect(PhoneNumbers::variants($phone), PhoneNumbers::variants((string) $lead->phone)) === []) {
+            return ['status' => 'refused', 'error' => __('This contact is already a lead with another phone (:phone). Nothing was sent.', ['phone' => $lead->phone])];
+        }
+
+        try {
+            return ['status' => 'scheduled', 'scheduled_for' => $queue($lead->load('project.user'), $text)->toIso8601String()];
+        } catch (RuntimeException $e) {
+            return ['status' => 'refused', 'error' => $e->getMessage()];
+        }
     }
 
     /** @return Builder<Lead> */

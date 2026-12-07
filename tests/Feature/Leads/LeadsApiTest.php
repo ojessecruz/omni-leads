@@ -3,6 +3,7 @@
 use App\Enums\IntegrationProvider;
 use App\Enums\LeadStatus;
 use App\Events\LeadStatusChanged;
+use App\Jobs\EnrichLeadJob;
 use App\Jobs\SendWhatsAppJob;
 use App\Models\Icp;
 use App\Models\Lead;
@@ -121,4 +122,87 @@ test('primeiro WhatsApp pela API recusa lead que já tem conversa ou sem WhatsAp
         ->assertJsonValidationErrors(['text' => 'already has a conversation']);
 
     Queue::assertNothingPushed();
+});
+
+function apiIcp(User $user): Icp
+{
+    return Icp::factory()->for(Project::factory()->for($user))->create();
+}
+
+test('criar lead pela API exige permissão de criação, ICP do usuário e um contato', function () {
+    Queue::fake();
+    $user = User::factory()->create();
+    $icp = apiIcp($user);
+    $othersIcp = apiIcp(User::factory()->create());
+
+    Sanctum::actingAs($user, ['leads:write']);
+    $this->postJson('/api/leads', ['icp_id' => $icp->id, 'phone' => '5511987654321'])->assertForbidden();
+
+    Sanctum::actingAs($user, ['leads:create']);
+    $this->postJson('/api/leads', ['icp_id' => $othersIcp->id, 'phone' => '5511987654321'])->assertJsonValidationErrors('icp_id');
+    $this->postJson('/api/leads', ['icp_id' => $icp->id, 'name' => 'Ana'])->assertJsonValidationErrors('phone');
+    $this->postJson('/api/leads', ['icp_id' => $icp->id, 'phone' => 'não sei'])->assertJsonValidationErrors('phone');
+    $this->postJson('/api/leads', ['icp_id' => $icp->id, 'email' => 'ana@acme.com', 'whatsapp_text' => 'Oi'])->assertJsonValidationErrors('phone');
+
+    expect(Lead::count())->toBe(0);
+    Queue::assertNothingPushed();
+});
+
+test('cria lead que as buscas não acharam, enfileira o enriquecimento e mescla pelo telefone na segunda vez', function () {
+    Queue::fake();
+    $user = User::factory()->create();
+    $icp = apiIcp($user);
+    Sanctum::actingAs($user, ['leads:create']);
+
+    $created = $this->postJson('/api/leads', [
+        'icp_id' => $icp->id,
+        'name' => 'Ana Souza',
+        'phone' => '+55 (11) 98765-4321',
+        'country' => 'BR',
+        'external_id' => 'signup-42',
+    ])
+        ->assertCreated()
+        ->assertJsonPath('data.phone', '5511987654321')
+        ->assertJsonPath('data.status', 'new')
+        ->assertJsonPath('data.sources', ['api'])
+        ->assertJsonPath('data.icp.id', $icp->id)
+        ->assertJsonPath('whatsapp', null);
+
+    $this->postJson('/api/leads', ['icp_id' => $icp->id, 'phone' => '5511987654321', 'email' => 'Ana@Acme.com'])
+        ->assertOk()
+        ->assertJsonPath('data.id', $created->json('data.id'))
+        ->assertJsonPath('data.email', 'ana@acme.com');
+
+    expect(Lead::count())->toBe(1);
+    Queue::assertPushed(EnrichLeadJob::class, 2);
+});
+
+test('criar lead com whatsapp_text agenda o primeiro contato e nunca escreve para outro telefone', function () {
+    Queue::fake();
+    $user = User::factory()->create();
+    $icp = apiIcp($user);
+    Sanctum::actingAs($user, ['leads:create']);
+    $payload = ['icp_id' => $icp->id, 'phone' => '5511987654321', 'email' => 'ana@acme.com', 'whatsapp_text' => 'Oi Ana, vi que você não terminou o cadastro.'];
+
+    // Without WhatsApp nothing is saved, so the bot can simply retry later.
+    $this->postJson('/api/leads', $payload)->assertJsonValidationErrors(['whatsapp_text' => 'WhatsApp is not connected']);
+    expect(Lead::count())->toBe(0);
+
+    connectIntegration($user, IntegrationProvider::Evolution);
+
+    $response = $this->postJson('/api/leads', $payload)
+        ->assertCreated()
+        ->assertJsonPath('whatsapp.status', 'scheduled');
+
+    expect($response->json('whatsapp.scheduled_for'))->not->toBeNull()
+        ->and($response->json('data.whatsapp_scheduled_for'))->toBe($response->json('whatsapp.scheduled_for'));
+    Queue::assertPushed(SendWhatsAppJob::class, fn ($job) => $job->leadId === $response->json('data.id') && $job->text === $payload['whatsapp_text']);
+
+    // Same email, another phone: merged into the existing lead, which keeps its number, so nothing goes out.
+    $this->postJson('/api/leads', [...$payload, 'phone' => '5521912345678'])
+        ->assertOk()
+        ->assertJsonPath('whatsapp.status', 'refused')
+        ->assertJsonPath('whatsapp.error', fn (string $error) => str_contains($error, '5511987654321'));
+
+    Queue::assertPushed(SendWhatsAppJob::class, 1);
 });
