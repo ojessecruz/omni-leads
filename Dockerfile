@@ -19,7 +19,8 @@ COPY resources ./resources
 RUN npm run build
 
 # --- Runtime ------------------------------------------------------------------
-FROM php:8.5-fpm-alpine AS app
+# Pinned patch: a floating 8.5 tag may stay on a cached, vulnerable base. Bump on each PHP security release.
+FROM php:8.5.13-fpm-alpine AS app
 
 COPY --from=mlocati/php-extension-installer:2 /usr/bin/install-php-extensions /usr/local/bin/
 RUN apk add --no-cache nginx supervisor \

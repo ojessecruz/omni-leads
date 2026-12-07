@@ -20,7 +20,6 @@ use App\Models\User;
 use App\Models\Webhook;
 use App\Models\WhatsAppConversation;
 use App\Models\WhatsAppMessage;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
@@ -193,7 +192,7 @@ test('configurações: cabeçalhos ao criar, editar substitui, vazio remove e re
     expect($hook->fresh()->headers)->toBeNull();
 
     $other = Webhook::factory()->create();
-    expect(fn () => $component->call('editHeaders', $other->id))->toThrow(ModelNotFoundException::class);
+    $component->call('editHeaders', $other->id)->assertNotFound();
 });
 
 test('DeliverWebhookJob trata 4xx como falha definitiva: conta uma vez e não lança para retry', function () {

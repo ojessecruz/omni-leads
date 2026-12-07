@@ -20,7 +20,6 @@ use App\Models\User;
 use App\Models\WhatsAppConversation;
 use App\Models\WhatsAppMessage;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -62,7 +61,7 @@ test('caixa lista só as conversas do usuário, filtra pela busca e não abre co
         ->set('conversation', $foreign->id)
         ->assertDontSee('Outro Dono');
 
-    expect(fn () => Livewire::actingAs($user)->test(Index::class)->call('open', $foreign->id))->toThrow(ModelNotFoundException::class);
+    Livewire::actingAs($user)->test(Index::class)->call('open', $foreign->id)->assertNotFound();
 });
 
 test('sem WhatsApp conectado a caixa manda conectar', function () {
@@ -108,8 +107,7 @@ test('mensagem que chega com o chat aberto só vira lida quando o usuário está
 test('chat de outro usuário não abre', function () {
     $conversation = conversationWithLead(User::factory()->create());
 
-    expect(fn () => Livewire::actingAs(User::factory()->create())->test(Chat::class, ['conversationId' => $conversation->id]))
-        ->toThrow(ModelNotFoundException::class);
+    Livewire::actingAs(User::factory()->create())->test(Chat::class, ['conversationId' => $conversation->id])->assertNotFound();
 });
 
 test('responder quem já escreveu enfileira o envio sem limite', function () {

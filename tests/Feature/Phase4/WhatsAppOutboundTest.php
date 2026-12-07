@@ -13,7 +13,6 @@ use App\Models\Lead;
 use App\Models\Project;
 use App\Models\Webhook;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
@@ -213,6 +212,5 @@ test('lista de leads não abre o envio para lead de outro usuário', function ()
     $mine = Lead::factory()->create();
     $other = Lead::factory()->create(['phone' => '5511988887777']);
 
-    expect(fn () => Livewire::actingAs($mine->project->user)->test(Index::class)->call('openWhatsApp', $other->id))
-        ->toThrow(ModelNotFoundException::class);
+    Livewire::actingAs($mine->project->user)->test(Index::class)->call('openWhatsApp', $other->id)->assertNotFound();
 });
