@@ -149,8 +149,9 @@ Accept: application/json
 | Method | Endpoint | Ability | Description |
 | --- | --- | --- | --- |
 | `GET` | `/api/leads` | `leads:read` | Leads of your projects, latest updated first. Filters: `project_id`, `icp_id`, `status` (comma-separated), `min_score`, `updated_since`. Paginated (`per_page` 1–100). |
+| `POST` | `/api/leads` | `leads:create` | Creates a lead in one of your ICPs (`icp_id` plus `phone`, `email`, `domain` or `cnpj`; optional `name`, `company_name`, `country`, `city`, `external_id`). A lead of the project with the same cnpj, domain, phone or email is merged instead (`200`, not `201`). Without `country`, the lead gets the ICP's country when it targets only one; in Brazil a phone without `55` gets it. `whatsapp_text` also queues the first WhatsApp message; its outcome comes in `whatsapp`. |
 | `GET` | `/api/leads/{id}` | `leads:read` | One lead with project, ICPs, sources, conversations and any scheduled WhatsApp. |
-| `PATCH` | `/api/leads/{id}` | `leads:write` | `{"status": "discarded"}` (`new`, `qualified`, `contacted`, `replied`, `discarded`). Fires the same webhooks as the app. |
+| `PATCH` | `/api/leads/{id}` | `leads:write` | Any of `{"status": "discarded", "phone": "5511987654321", "country": "BR"}`. Status: `new`, `qualified`, `contacted`, `replied`, `discarded`; a change fires the same webhooks as the app. The phone is read like in `POST /api/leads` and refused (`422`) when another lead of the project has it. |
 | `POST` | `/api/leads/{id}/whatsapp` | `leads:write` | Queues the first WhatsApp message (`{"text": "..."}`, or the project's template when omitted), paced like the app: gap, hourly and daily caps, business hours. Returns `202` with `scheduled_for`. |
 
 Rate limit: 120 requests per minute. A typical bot loop: receive `whatsapp.message_received` → skip it when `conversation.bot_paused` is true → read the messages → reply. People pause the bot from the inbox ("Pause bot", shown once the user has an API token) or through the API.

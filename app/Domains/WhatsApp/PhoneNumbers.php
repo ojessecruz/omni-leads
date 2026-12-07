@@ -18,6 +18,23 @@ final class PhoneNumbers
     }
 
     /**
+     * Digits with the country code, as WhatsApp needs them. A Brazilian number typed the national
+     * way, area code plus 8 or 9 digits (maybe after a trunk 0), gets 55 when the lead is in Brazil.
+     * A number typed with + is international already; anything else keeps its digits.
+     */
+    public static function international(string $phone, string $country): string
+    {
+        $digits = preg_replace('/\D+/', '', $phone) ?? '';
+        $national = ltrim($digits, '0');
+
+        if (strtoupper($country) !== 'BR' || str_starts_with(ltrim($phone), '+') || ! in_array(strlen($national), [10, 11], true)) {
+            return $digits;
+        }
+
+        return '55'.$national;
+    }
+
+    /**
      * Every spelling the same number may have among stored lead phones.
      *
      * @return list<string>

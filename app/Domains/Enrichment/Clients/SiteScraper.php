@@ -3,6 +3,7 @@
 namespace App\Domains\Enrichment\Clients;
 
 use App\Domains\Enrichment\Data\EnrichmentResult;
+use App\Domains\WhatsApp\PhoneNumbers;
 use App\Models\Lead;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
@@ -55,7 +56,7 @@ class SiteScraper
         return new EnrichmentResult(
             driver: 'site_scrape',
             email: $emails[0] ?? null,
-            phone: $this->normalizePhone($phones[0] ?? null, $lead->country),
+            phone: isset($phones[0]) ? PhoneNumbers::international($phones[0], $lead->country) : null,
             payload: ['emails' => $emails, 'phones' => $phones, 'visited' => $visited],
         );
     }
@@ -146,18 +147,5 @@ class SiteScraper
         $found = array_filter($found, fn ($p) => strlen($p) >= 10 && strlen($p) <= 15);
 
         return array_values(array_unique($found));
-    }
-
-    private function normalizePhone(?string $digits, string $country): ?string
-    {
-        if ($digits === null) {
-            return null;
-        }
-
-        if ($country === 'BR' && in_array(strlen($digits), [10, 11], true)) {
-            return '55'.$digits;
-        }
-
-        return $digits;
     }
 }

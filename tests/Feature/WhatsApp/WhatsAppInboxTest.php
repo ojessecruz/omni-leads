@@ -86,6 +86,15 @@ test('variações do telefone cobrem o nono dígito e o número sem DDI', functi
         ->and(PhoneNumbers::fromJid('5511987654321:12@s.whatsapp.net'))->toBe('5511987654321');
 });
 
+test('telefone brasileiro digitado sem DDI ganha o 55; com +, já com 55 ou de fora do Brasil fica como veio', function () {
+    expect(PhoneNumbers::international('(18) 98152-9635', 'BR'))->toBe('5518981529635')
+        ->and(PhoneNumbers::international('(021) 3333-4444', 'br'))->toBe('552133334444')
+        ->and(PhoneNumbers::international('55 18 98152-9635', 'BR'))->toBe('5518981529635')
+        ->and(PhoneNumbers::international('+1 415 555 0100', 'BR'))->toBe('14155550100')
+        ->and(PhoneNumbers::international('18981529635', 'XX'))->toBe('18981529635')
+        ->and(PhoneNumbers::international('4155550100', 'US'))->toBe('4155550100');
+});
+
 test('parser lê texto, mídia e LID e ignora grupos e reações', function () {
     $parser = new WebhookParser;
 
