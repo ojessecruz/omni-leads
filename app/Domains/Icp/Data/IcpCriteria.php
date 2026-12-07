@@ -85,6 +85,12 @@ final readonly class IcpCriteria implements Arrayable, JsonSerializable
         return in_array(strtoupper($country), $this->countries, true);
     }
 
+    /** The country when the ICP targets exactly one: where a lead that came without a country most likely is. */
+    public function onlyCountry(): ?string
+    {
+        return count($this->countries) === 1 ? $this->countries[0] : null;
+    }
+
     /** False only when the lead's country is known and outside the ICP countries. */
     public function acceptsCountry(?string $country): bool
     {

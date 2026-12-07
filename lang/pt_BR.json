@@ -155,6 +155,7 @@
     "Lead discovery by ICP": "Busca de leads por ICP",
     "Lead enriched": "Lead enriquecido",
     "Lead has no phone.": "Lead sem telefone.",
+    "Lead #:id of this project already has this phone.": "O lead #:id deste projeto já tem esse telefone.",
     "Lead marked as contacted": "Lead marcado como contatado",
     "Lead qualified": "Lead qualificado",
     "Leads": "Leads",
@@ -725,7 +726,7 @@
     "Resume bot": "Retomar bot",
     "Tells your bot (API) to stop replying while a person handles this chat.": "Avisa o seu bot (API) para não responder enquanto uma pessoa cuida desta conversa.",
     "Read leads": "Ler leads",
-    "Change lead status and send first WhatsApp messages": "Mudar o status dos leads e enviar o primeiro WhatsApp",
+    "Change lead status and phone, and send first WhatsApp messages": "Mudar o status e o telefone dos leads e enviar o primeiro WhatsApp",
     "Create leads and send them a first WhatsApp message": "Criar leads e enviar o primeiro WhatsApp para eles",
     "This contact is already a lead with another phone (:phone). Nothing was sent.": "Esse contato já é um lead com outro telefone (:phone). Nada foi enviado.",
     "Tokens let automations (n8n, CRMs and alike) read your WhatsApp conversations and leads, reply and update them. Send it as Authorization: Bearer <token>.": "Tokens permitem que automações (n8n, CRMs e afins) leiam suas conversas de WhatsApp e seus leads, respondam e os atualizem. Envie como Authorization: Bearer <token>."

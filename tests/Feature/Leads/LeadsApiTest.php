@@ -142,6 +142,7 @@ test('criar lead pela API exige permissão de criação, ICP do usuário e um co
     $this->postJson('/api/leads', ['icp_id' => $othersIcp->id, 'phone' => '5511987654321'])->assertJsonValidationErrors('icp_id');
     $this->postJson('/api/leads', ['icp_id' => $icp->id, 'name' => 'Ana'])->assertJsonValidationErrors('phone');
     $this->postJson('/api/leads', ['icp_id' => $icp->id, 'phone' => 'não sei'])->assertJsonValidationErrors('phone');
+    $this->postJson('/api/leads', ['icp_id' => $icp->id, 'phone' => '(--) ----.----'])->assertJsonValidationErrors('phone');
     $this->postJson('/api/leads', ['icp_id' => $icp->id, 'email' => 'ana@acme.com', 'whatsapp_text' => 'Oi'])->assertJsonValidationErrors('phone');
 
     expect(Lead::count())->toBe(0);
@@ -205,4 +206,84 @@ test('criar lead com whatsapp_text agenda o primeiro contato e nunca escreve par
         ->assertJsonPath('whatsapp.error', fn (string $error) => str_contains($error, '5511987654321'));
 
     Queue::assertPushed(SendWhatsAppJob::class, 1);
+});
+
+test('telefone brasileiro sem 55 ganha o DDI pelo ICP de um país só e o primeiro WhatsApp é agendado para ele', function () {
+    Queue::fake();
+    $user = User::factory()->create();
+    connectIntegration($user, IntegrationProvider::Evolution);
+    $icp = apiIcp($user); // countries: BR
+    Sanctum::actingAs($user, ['leads:create']);
+
+    $response = $this->postJson('/api/leads', ['icp_id' => $icp->id, 'phone' => '(18) 98152-9635', 'email' => 'ana@acme.com', 'whatsapp_text' => 'Oi Ana'])
+        ->assertCreated()
+        ->assertJsonPath('data.phone', '5518981529635')
+        ->assertJsonPath('data.country', 'BR')
+        ->assertJsonPath('whatsapp.status', 'scheduled');
+
+    Queue::assertPushed(SendWhatsAppJob::class, fn ($job) => $job->leadId === $response->json('data.id'));
+});
+
+test('sem country e com ICP de vários países o telefone fica como veio; com country BR ganha o 55', function () {
+    Queue::fake();
+    $user = User::factory()->create();
+    $icp = apiIcp($user);
+    $icp->update(['criteria' => [...$icp->criteria, 'countries' => ['BR', 'PT']]]);
+    Sanctum::actingAs($user, ['leads:create']);
+
+    $this->postJson('/api/leads', ['icp_id' => $icp->id, 'phone' => '18981529635'])
+        ->assertCreated()
+        ->assertJsonPath('data.phone', '18981529635')
+        ->assertJsonPath('data.country', 'XX');
+
+    $this->postJson('/api/leads', ['icp_id' => $icp->id, 'phone' => '(21) 3333-4444', 'country' => 'br'])
+        ->assertCreated()
+        ->assertJsonPath('data.phone', '552133334444')
+        ->assertJsonPath('data.country', 'BR');
+});
+
+test('corrigir telefone e país pela API limpa a checagem de WhatsApp, mantém o status e libera o reenvio', function () {
+    Queue::fake();
+    Event::fake([LeadStatusChanged::class]);
+    $user = User::factory()->create();
+    connectIntegration($user, IntegrationProvider::Evolution);
+    $lead = apiLead($user, ['phone' => '18981529635', 'country' => 'XX', 'whatsapp_valid' => false, 'status' => LeadStatus::Qualified]);
+    $lead->icp->update(['criteria' => [...$lead->icp->criteria, 'countries' => []]]);
+    $lead->sources()->create(['driver' => 'whatsapp_outbound', 'external_id' => 'first-try', 'raw_payload' => ['text' => 'Oi Ana', 'error' => 'Evolution responded 400: exists false']]);
+    Sanctum::actingAs($user, ['leads:write']);
+
+    $this->patchJson("/api/leads/{$lead->id}", [])->assertJsonValidationErrors('status');
+
+    $this->patchJson("/api/leads/{$lead->id}", ['phone' => '(18) 98152-9635', 'country' => 'br'])
+        ->assertOk()
+        ->assertJsonPath('data.phone', '5518981529635')
+        ->assertJsonPath('data.country', 'BR')
+        ->assertJsonPath('data.whatsapp_valid', null)
+        ->assertJsonPath('data.status', 'qualified');
+
+    $this->postJson("/api/leads/{$lead->id}/whatsapp", ['text' => 'Oi Ana'])->assertStatus(202);
+
+    Queue::assertPushed(SendWhatsAppJob::class, fn ($job) => $job->leadId === $lead->id);
+    Event::assertNotDispatched(LeadStatusChanged::class);
+});
+
+test('telefone de outro lead do projeto é recusado com 422 sem mexer no lead; o novo número passa a deduplicar', function () {
+    Queue::fake();
+    $user = User::factory()->create();
+    $icp = apiIcp($user);
+    $icp->update(['criteria' => [...$icp->criteria, 'countries' => ['BR', 'PT']]]);
+    Sanctum::actingAs($user, ['leads:create', 'leads:write']);
+    $id = $this->postJson('/api/leads', ['icp_id' => $icp->id, 'phone' => '5511987654321', 'country' => 'BR'])->json('data.id');
+    $other = Lead::factory()->for($icp)->create(['phone' => '5521912345678']);
+    apiLead(User::factory()->create(), ['phone' => '5531999998888']); // another user's lead does not block the number
+
+    $this->patchJson("/api/leads/{$id}", ['phone' => '5521912345678', 'status' => 'discarded'])
+        ->assertJsonValidationErrors(['phone' => "Lead #{$other->id} of this project already has this phone."]);
+    expect(Lead::find($id))->phone->toBe('5511987654321')->status->toBe(LeadStatus::New);
+
+    // Without country in the request, the lead's own country reads the national number.
+    $this->patchJson("/api/leads/{$id}", ['phone' => '(31) 99999-8888'])->assertOk()->assertJsonPath('data.phone', '5531999998888');
+
+    $this->postJson('/api/leads', ['icp_id' => $icp->id, 'phone' => '5531999998888'])->assertOk()->assertJsonPath('data.id', $id);
+    $this->postJson('/api/leads', ['icp_id' => $icp->id, 'phone' => '5511987654321'])->assertCreated();
 });

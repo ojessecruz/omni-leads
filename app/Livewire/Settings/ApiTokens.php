@@ -17,7 +17,7 @@ class ApiTokens extends Component
         'conversations:read' => 'Read conversations and messages',
         'conversations:reply' => 'Reply, mark as read and pause the bot',
         'leads:read' => 'Read leads',
-        'leads:write' => 'Change lead status and send first WhatsApp messages',
+        'leads:write' => 'Change lead status and phone, and send first WhatsApp messages',
         'leads:create' => 'Create leads and send them a first WhatsApp message',
     ];
 
