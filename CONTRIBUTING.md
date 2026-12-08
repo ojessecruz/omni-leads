@@ -2,6 +2,8 @@
 
 Thanks for your interest in contributing! Bug reports, fixes, new lead sources, translations and docs are all welcome.
 
+Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## Before you start
 
 - **Bugs:** open an issue with steps to reproduce, what you expected and what happened.
@@ -20,7 +22,7 @@ Follow [Running locally](README.md#running-locally) in the README. Always run `p
 3. Make sure the quality checks pass (below).
 4. Open a pull request against `main` describing what changed and why. Add screenshots for UI changes.
 
-`main` is protected: every pull request needs the `tests` check to pass and an approval from the maintainer ([CODEOWNERS](.github/CODEOWNERS)) before it can be merged. Pushing new commits after an approval requires a new review.
+`main` is protected: every pull request needs the `tests`, `audit` and `docker` checks to pass and an approval from the maintainer ([CODEOWNERS](.github/CODEOWNERS)) before it can be merged. Pushing new commits after an approval requires a new review.
 
 ## Quality checks
 
