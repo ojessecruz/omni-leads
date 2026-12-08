@@ -1,0 +1,26 @@
+name: Feature request
+description: Suggest a new feature, lead source or improvement.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: For larger changes, agree on the idea here before opening a pull request (see [CONTRIBUTING.md](https://github.com/ojessecruz/omni-leads/blob/main/CONTRIBUTING.md)).
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: How you imagine it working. For a new lead source, name the service and its API.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: Other ways you considered or work-arounds you use now.

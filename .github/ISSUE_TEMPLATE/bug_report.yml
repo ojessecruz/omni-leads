@@ -1,0 +1,53 @@
+name: Bug report
+description: Something doesn't work as expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Security problems don't go here: report them privately through **Security › Report a vulnerability** (see [SECURITY.md](https://github.com/ojessecruz/omni-leads/blob/main/SECURITY.md)).
+        Never paste API keys, tokens or real lead data.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Create an ICP with…
+        2. Run the search…
+        3. See…
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - ICP wizard / Ask AI
+        - Lead search (Google Places, Apollo, CNPJ)
+        - Enrichment / scoring
+        - Leads list / export
+        - WhatsApp (sending, inbox)
+        - API / webhooks
+        - Account / settings
+        - Docker / deploy
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Relevant lines from `storage/logs`, Horizon or the browser console. Remove any secrets first.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Commit or deploy date
+      description: The commit on `main` you are running, if you know it.
