@@ -17,6 +17,9 @@ Laravel 13 · Livewire 4 (class components) + Flux · Tailwind 4 · PostgreSQL 1
 
 Sempre rode `npm`/`composer`/`artisan` via `sail` — `node_modules` é do Linux arm64 do container, não do macOS.
 
+## Dependências
+Dependabot: alertas e correções de segurança ligados nas configurações do repo; `.github/dependabot.yml` abre atualizações semanais (segunda 06:00) agrupadas por ecossistema. O PHP do `Dockerfile` só recebe patch (8.5.x), 8.6+ é upgrade manual; `vite` (alias do vite-plus-core) e `vite-plus` sobem juntos.
+
 ## Organização do código
 - `app/Domains/` = regra de negócio, PHP testável sem banco/fila: `Icp`, `LeadSources`, `Leads`, `Enrichment`, `Outbound`, `Webhooks`. Dentro de cada domínio, o serviço fica na raiz e os tipos em subpastas quando há mais de um: `Contracts/`, `Data/` (DTOs e value objects), `Exceptions/`, `Clients/` (HTTP), `Drivers/`.
 - Fora de `Domains` é cola do Laravel: `Models`, `Jobs`, `Events`, `Listeners`, `Livewire`, `Http`, `Console`, `Policies`, `Support`. Livewire e Jobs são finos e só chamam o domínio.
