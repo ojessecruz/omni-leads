@@ -20,7 +20,7 @@ RUN npm run build
 
 # --- Runtime ------------------------------------------------------------------
 # Pinned patch: a floating 8.5 tag may stay on a cached, vulnerable base. Dependabot opens the bump PR on each 8.5.x release.
-FROM php:8.5.13-fpm-alpine AS app
+FROM php:8.5.14-fpm-alpine AS app
 
 COPY --from=mlocati/php-extension-installer:2 /usr/bin/install-php-extensions /usr/local/bin/
 RUN apk add --no-cache nginx supervisor \
